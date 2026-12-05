@@ -18,6 +18,7 @@ import org.umless.coach.Prompts
 import org.umless.coach.toJson
 import org.umless.core.I18n
 import org.umless.core.Py
+import org.umless.core.TextFix
 import org.umless.core.UmlessConfig
 import java.io.IOException
 import java.io.InputStream
@@ -206,7 +207,17 @@ class LlmClient(private val cfg: LlmConfig, model: String? = null, timeoutS: Dou
         }
     }
 
-    /** 语音输入的润色 */
-    suspend fun polish(rawText: String, glossary: List<String>, scene: String = "default", intensity: String = "moderate"): String =
-        chat(Prompts.buildMessages(rawText, glossary, scene, intensity))
+    /** 语音输入的润色：入模前先按术语表预纠正识别误词，出模后统一执行术语、阿拉伯数字与繁简转换兜底 */
+    suspend fun polish(
+        rawText: String,
+        glossary: List<String>,
+        scene: String = "default",
+        intensity: String = "moderate",
+        chineseScript: String = "auto",
+        arabicNumerals: Boolean = false,
+    ): String {
+        val prepared = if (glossary.isNotEmpty()) TextFix.applyGlossary(rawText, glossary) else rawText
+        val reply = chat(Prompts.buildMessages(prepared, glossary, scene, intensity, chineseScript, arabicNumerals))
+        return TextFix.formatOutput(reply, glossary, chineseScript, arabicNumerals)
+    }
 }

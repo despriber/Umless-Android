@@ -23,6 +23,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 object UmlessConfig {
     val SCENES = listOf("chat", "document", "code", "email", "default", "search") // search 仅 Android（搜索框 / 网址栏）
     val INTENSITIES = listOf("faithful", "moderate", "restructure")
+    val CHINESE_SCRIPTS = listOf("auto", "simplified", "traditional")
     val LANGUAGES = listOf("auto", "zh", "en")
     val ENGINES = listOf("sensevoice", "openai")
     val SOUND_EVENTS = listOf("start", "stop", "done", "error") // 开始录音 / 结束录音 / 文字已输出 / 出错或没听清
@@ -84,7 +85,11 @@ object UmlessConfig {
             put("timeout_s", 20)
             put("extra_body", buildJsonObject { })
         })
-        put("polish", buildJsonObject { put("intensity", "moderate") })
+        put("polish", buildJsonObject {
+            put("intensity", "moderate")
+            put("chinese_script", "auto")
+            put("arabic_numerals", false)
+        })
         put("scenes", buildJsonObject {
             put("enabled", true)
             put("intensity", buildJsonObject {
@@ -237,6 +242,9 @@ object UmlessConfig {
     val minHoldMs: Int get() = int("voice.min_hold_ms", 300)
 
     val glossary: List<String> get() = strings("glossary.terms")
+    val chineseScript: String get() = str("polish.chinese_script").takeIf { it in CHINESE_SCRIPTS } ?: "auto"
+    val arabicNumerals: Boolean
+        get() = (path("polish.arabic_numerals") as? JsonPrimitive)?.takeIf { !it.isString }?.let { it.content == "true" } ?: false
 
     // ---- 应用更新 ----
     val updateAutoCheck: Boolean get() = bool("update.auto_check")
@@ -317,6 +325,9 @@ object UmlessConfig {
                     for ((ev, d) in dv as JsonObject) put(ev, uv[ev]?.let { JsonPrimitive(Py.str(it)) } ?: d)
                 } else dv
                 key == "audio.volume" -> Py.toFloat(uv)?.takeIf { it.isFinite() }?.let { JsonPrimitive(it.toInt().coerceIn(0, 100)) } ?: dv
+                key == "polish.intensity" -> if (uv is JsonPrimitive && uv.isString && uv.content in INTENSITIES) uv else dv
+                key == "polish.chinese_script" -> if (uv is JsonPrimitive && uv.isString && uv.content in CHINESE_SCRIPTS) uv else dv
+                key == "polish.arabic_numerals" -> if (uv is JsonPrimitive && !uv.isString && (uv.content == "true" || uv.content == "false")) uv else dv
                 dv is JsonObject -> if (uv is JsonObject) pick(dv, uv, key) else dv
                 else -> uv
             }
@@ -393,9 +404,17 @@ object UmlessConfig {
             audio = JsonObject(LinkedHashMap(audio).apply { put("sounds", JsonObject(out)) })
         }
 
-        val intensity = sec("polish")["intensity"]
+        val pol = sec("polish")
+        val intensity = pol["intensity"]
         if (intensity != null && intensity !is JsonNull && !(intensity is JsonPrimitive && intensity.isString && intensity.content in INTENSITIES)) {
             bad("cfg.bad_intensity", "value" to Py.str(intensity))
+        }
+        val script = pol["chinese_script"]
+        if (script != null && script !is JsonNull && !(script is JsonPrimitive && script.isString && script.content in CHINESE_SCRIPTS)) {
+            bad("cfg.bad_chinese_script", "value" to Py.str(script))
+        }
+        pol["arabic_numerals"]?.let { v ->
+            if (!(v is JsonPrimitive && !v.isString && (v.content == "true" || v.content == "false"))) bad("cfg.bad_format")
         }
         val scenes = sec("scenes")
         val si = scenes["intensity"]

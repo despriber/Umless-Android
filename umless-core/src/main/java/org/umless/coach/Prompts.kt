@@ -36,6 +36,7 @@ data class SampleUtterance(val app: String?, val rawText: String) {
 object Prompts {
     val SCENES = listOf("chat", "document", "code", "email", "default", "search")
     val INTENSITIES = listOf("faithful", "moderate", "restructure")
+    val CHINESE_SCRIPTS = setOf("simplified", "traditional")
 
     private fun p(name: String) = Spec.text("prompts/$name.txt")
 
@@ -45,12 +46,45 @@ object Prompts {
 
     // ---------------------------------------------------------------- 润色
 
-    fun buildMessages(rawText: String, glossary: List<String>, scene: String = "default", intensity: String = "moderate"): List<ChatMessage> {
+    /** 格式化提示词里的术语项：支持可选的 `错词 -> 正词` / `错词 => 正词` 显式映射写法 */
+    fun formatGlossaryEntries(glossary: List<String>): List<String> {
+        val out = mutableListOf<String>()
+        val seen = HashSet<String>()
+        for (raw in glossary) {
+            var item = raw.trim()
+            if (item.isEmpty()) continue
+            for (sep in listOf("->", "=>")) {
+                val idx = item.indexOf(sep)
+                if (idx >= 0) {
+                    val wrong = item.substring(0, idx).trim()
+                    val right = item.substring(idx + sep.length).trim()
+                    if (wrong.isNotEmpty() && right.isNotEmpty()) {
+                        item = "$right（误识：$wrong）"
+                    }
+                    break
+                }
+            }
+            if (seen.add(item)) out.add(item)
+        }
+        return out
+    }
+
+    fun buildMessages(
+        rawText: String,
+        glossary: List<String>,
+        scene: String = "default",
+        intensity: String = "moderate",
+        chineseScript: String = "auto",
+        arabicNumerals: Boolean = false,
+    ): List<ChatMessage> {
         // 搜索框 / 网址栏只用忠实档、不分段（桌面端没有这个场景）
         val inten = if (scene == "search") "faithful" else if (intensity in INTENSITIES) intensity else "moderate"
         val sc = if (scene in SCENES) scene else "default"
         val parts = mutableListOf(p("polish_base"), p("intensity_$inten"), p("scene_$sc"))
-        if (glossary.isNotEmpty()) parts.add("术语表（识别结果中发音相近的词应纠正为这些写法）：" + glossary.joinToString("、"))
+        if (chineseScript in CHINESE_SCRIPTS) parts.add(p("script_$chineseScript"))
+        if (arabicNumerals) parts.add(p("numerals_arabic"))
+        val terms = formatGlossaryEntries(glossary)
+        if (terms.isNotEmpty()) parts.add(p("glossary_rule").replace("{terms}", terms.joinToString("、")))
         return listOf(
             ChatMessage("system", parts.joinToString("\n\n")),
             ChatMessage("user", "<transcript>\n$rawText\n</transcript>"),

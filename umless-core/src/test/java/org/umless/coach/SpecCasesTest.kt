@@ -135,7 +135,14 @@ class SpecCasesTest {
             name to {
                 val i = c["input"] as JsonObject
                 val messages = when (val b = c["builder"].s()) {
-                    "build_messages" -> Prompts.buildMessages(i["raw_text"].s()!!, i["glossary"].strs(), i["scene"].s()!!, i["intensity"].s()!!)
+                    "build_messages" -> Prompts.buildMessages(
+                        i["raw_text"].s()!!,
+                        i["glossary"].strs(),
+                        i["scene"].s()!!,
+                        i["intensity"].s()!!,
+                        i["chinese_script"].s() ?: "auto",
+                        Py.truthy(i["arabic_numerals"]),
+                    )
                     "build_diagnosis_messages" -> Prompts.buildDiagnosisMessages(
                         i["date"].s()!!,
                         (i["utterances"] as JsonArray).map { u -> SampleUtterance((u as JsonObject)["app"].s(), u["raw_text"].s()!!) },
@@ -213,6 +220,25 @@ class SpecCasesTest {
             }
         })
         println("spec/cases/asr: $n passed")
+    }
+
+    /** 输出格式化与增强术语纠错：format_output 黄金样例，并检查幂等 */
+    @Test
+    fun outputCases() {
+        val files = SpecFiles.list("cases/output")
+        assertTrue("no output cases", files.size >= 14)
+        val n = runAll(files.map { (file, c) ->
+            val name = c["name"].s() ?: file
+            name to {
+                val glossary = c["glossary"].strs()
+                val script = c["chinese_script"].s() ?: "auto"
+                val arabic = Py.truthy(c["arabic_numerals"])
+                val got = TextFix.formatOutput(c["input"].s()!!, glossary, script, arabic)
+                assertEquals(name, c["expected"].s(), got)
+                assertEquals("$name (idempotent)", got, TextFix.formatOutput(got, glossary, script, arabic))
+            }
+        })
+        println("spec/cases/output: $n passed")
     }
 
     @Test

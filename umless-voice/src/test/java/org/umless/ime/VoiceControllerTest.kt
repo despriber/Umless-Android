@@ -108,11 +108,13 @@ class VoiceControllerTest {
         var intensities = mapOf("email" to "restructure", "chat" to "moderate", "default" to "moderate")
         var model = true
         var mic = true
+        var formatter: (String) -> String = { it }
         val logs = mutableListOf<String>()
 
         override fun sceneOf(packageName: String?) = sceneRules[packageName] ?: "default"
         override fun intensityOf(scene: String) = intensities[scene] ?: "moderate"
         override fun isExcluded(packageName: String?) = packageName in excluded
+        override fun formatOutput(raw: String) = formatter(raw)
         override fun modelReady() = model
         override fun hasMicPermission() = mic
         override fun t(key: String) = key
@@ -276,6 +278,54 @@ class VoiceControllerTest {
         assertNull(r.llmModel)
         assertNull(r.intensity)
         assertNull(r.llmMs)
+    }
+
+    @Test
+    fun fallbackFormatsOutputWhenLlmDisabledOrFails() = harness {
+        env.llmEnabled = false
+        env.formatter = { "嗯今天下午3點開會" }
+        speak()
+        assertEquals(listOf("嗯今天下午3點開會"), host.commits)
+        assertEquals(setOf(CommitAction.UseRaw, CommitAction.Undo), host.actions)
+        val rOff = saved.single().record
+        assertEquals("嗯今天下午三点开会", rOff.rawText)
+        assertNull(rOff.polishedText)
+        assertEquals("嗯今天下午3點開會", rOff.outputText)
+        // 点击「原话」可退回未格式化的原始识别文本
+        host.onAction!!(CommitAction.UseRaw)
+        assertEquals(listOf("嗯今天下午3點開會" to "嗯今天下午三点开会"), host.replaces)
+
+        // 润色失败兜底同样执行本地格式化
+        saved.clear()
+        host.commits.clear()
+        env.llmEnabled = true
+        polishError = RuntimeException("502")
+        speak()
+        assertEquals(listOf("嗯今天下午3點開會"), host.commits)
+        val rErr = saved.single().record
+        assertNull(rErr.polishedText)
+        assertEquals("嗯今天下午三点开会", rErr.rawText)
+        assertEquals("嗯今天下午3點開會", rErr.outputText)
+
+        // 润色超时兜底同样执行本地格式化，且支持「原话」回退到原始识别文本
+        saved.clear()
+        host.commits.clear()
+        host.replaces.clear()
+        polishError = null
+        polishDelay = 30_000
+        assertTrue(controller.press())
+        run()
+        advance(1_000)
+        controller.release()
+        advance(21_000)
+        assertEquals(listOf("嗯今天下午3點開會"), host.commits)
+        assertEquals("voice.polish_timeout", (host.lastStatus as VoiceStatus.Message).text)
+        assertEquals(setOf(CommitAction.UseRaw, CommitAction.Undo), host.actions)
+        val rTimeout = saved.single().record
+        assertNull(rTimeout.polishedText)
+        assertEquals("嗯今天下午3點開會", rTimeout.outputText)
+        host.onAction!!(CommitAction.UseRaw)
+        assertEquals(listOf("嗯今天下午3點開會" to "嗯今天下午三点开会"), host.replaces)
     }
 
     // ---------------------------------------------------------------- 按住太短 / 上滑取消

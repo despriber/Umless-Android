@@ -101,12 +101,30 @@ class CoreApiTest {
         assertEquals(str("硅基流动"), ((s["providers"] as JsonArray)[2] as JsonObject)["name"])
         CoreHooks.modelsInfo = { buildJsonObject {} }
 
-        val saved = call("save_settings", buildJsonObject { put("voice", buildJsonObject { put("haptic", false) }) }) as JsonObject
+        val saved = call("save_settings", buildJsonObject {
+            put("voice", buildJsonObject { put("haptic", false) })
+            put("polish", buildJsonObject { put("chinese_script", "traditional"); put("arabic_numerals", true) })
+        }) as JsonObject
         assertEquals(JsonPrimitive(false), ((saved["config"] as JsonObject)["voice"] as JsonObject)["haptic"])
+        val savedPolish = ((saved["config"] as JsonObject)["polish"] as JsonObject)
+        assertEquals(str("traditional"), savedPolish["chinese_script"])
+        assertEquals(JsonPrimitive(true), savedPolish["arabic_numerals"])
         assertFalse(UmlessConfig.haptic)
         assertEquals(I18n.t("cfg.bad_format"), expectApiError("save_settings", str("x")))
+        assertEquals(I18n.t("cfg.bad_chinese_script", "value" to "zh-hk"),
+            expectApiError("save_settings", buildJsonObject { put("polish", buildJsonObject { put("chinese_script", "zh-hk") }) }))
+        assertEquals(I18n.t("cfg.bad_format"),
+            expectApiError("save_settings", buildJsonObject { put("polish", buildJsonObject { put("arabic_numerals", "yes") }) }))
         assertEquals(I18n.t("cfg.bad_engine", "engine" to "qwen3_asr"),
             expectApiError("save_settings", buildJsonObject { put("asr", buildJsonObject { put("engine", "qwen3_asr") }) }))
+
+        // 验证构建同步的共享网页设置界面与语言包已包含简繁与阿拉伯数字控件
+        val settingsJs = platform.openAsset("web/js/pages/settings.js").use { String(it.readBytes(), Charsets.UTF_8) }
+        val zhLocale = platform.openAsset("web/js/locales/settings-zh.js").use { String(it.readBytes(), Charsets.UTF_8) }
+        val enLocale = platform.openAsset("web/js/locales/settings-en.js").use { String(it.readBytes(), Charsets.UTF_8) }
+        assertTrue(settingsJs.contains("polish.chinese_script") && settingsJs.contains("polish.arabic_numerals"))
+        assertTrue(zhLocale.contains("settings.format.scriptTraditional") && zhLocale.contains("错词 -> 正词"))
+        assertTrue(enLocale.contains("settings.format.scriptTraditional") && enLocale.contains("wrong -> right"))
 
         call("finish_onboarding")
         assertEquals(JsonPrimitive(true), (call("get_app_info") as JsonObject)["onboarded"])
