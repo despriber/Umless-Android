@@ -305,7 +305,14 @@ object CoreApi {
         if (!cfg.baseUrl.startsWith("http://") && !cfg.baseUrl.startsWith("https://")) return fail(t("api.url_scheme"))
         val t0 = System.nanoTime()
         val out = try {
-            LlmClient(cfg).polish(sentence, UmlessConfig.glossary)
+            val intensity = UmlessConfig.str("polish.intensity").takeIf { it in UmlessConfig.INTENSITIES } ?: "moderate"
+            LlmClient(cfg).polish(
+                sentence,
+                UmlessConfig.glossary,
+                intensity = intensity,
+                chineseScript = UmlessConfig.chineseScript,
+                arabicNumerals = UmlessConfig.arabicNumerals,
+            )
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {

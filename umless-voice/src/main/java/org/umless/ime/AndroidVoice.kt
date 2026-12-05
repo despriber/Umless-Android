@@ -68,6 +68,7 @@ class CoreVoiceEnv(private val context: Context, private val client: VoiceClient
     override fun sceneOf(packageName: String?): String = safe("default") { UmlessConfig.sceneOf(packageName) }
     override fun intensityOf(scene: String): String = safe("moderate") { UmlessConfig.intensityOf(scene) }
     override fun isExcluded(packageName: String?): Boolean = safe(false) { UmlessConfig.isExcluded(packageName) }
+    override fun formatOutput(raw: String): String = safe(raw) { Polish.formatFallback(raw) }
 
     override fun modelReady(): Boolean = Umless.isInitialized && safe(false) { client.isModelReady() }
 

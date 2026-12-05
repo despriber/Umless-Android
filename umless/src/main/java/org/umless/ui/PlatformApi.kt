@@ -31,6 +31,7 @@ import org.umless.api.ApiException
 import org.umless.api.ApiHandler
 import org.umless.api.UmlessApi
 import org.umless.core.Jobs
+import org.umless.core.Polish
 import org.umless.core.PracticeEval
 import org.umless.core.Umless
 import org.umless.core.UmlessLog
@@ -217,7 +218,8 @@ object PlatformApi {
             // 首次加载模型时保持 0.85，不能退回 null（前端按 progress 判断阶段）
             val text = if (!canTranscribe) "" else AppVoice.use { client ->
                 progress(0.9f, recognizing)
-                client.transcribe(samples, MicSession.sampleRate).text
+                val raw = client.transcribe(samples, MicSession.sampleRate).text
+                if (raw.isEmpty()) "" else runCatching { Polish.formatFallback(raw) }.getOrDefault(raw)
             }
             buildJsonObject {
                 put("text", text)

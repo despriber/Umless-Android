@@ -124,7 +124,7 @@ class LlmClientTest {
         val system = ((fake.requests.single().second!!["messages"] as kotlinx.serialization.json.JsonArray)[0] as JsonObject)["content"]
             .let { (it as JsonPrimitive).content }
         assertTrue(system.contains("整理强度：忠实")) // 搜索场景强制忠实档
-        assertTrue(system.contains("术语表（识别结果中发音相近的词应纠正为这些写法）：Claude Code"))
+        assertTrue(system.contains("术语表（最高优先级纠错）：Claude Code"))
         LlmClient.transport = FakeLlm { _, _ -> FakeLlm.content("") }
         assertNull(Polish.polish("嗯", "chat", "moderate"))
         UmlessConfig.savePatch(buildJsonObject { put("llm", buildJsonObject { put("enabled", false) }) })

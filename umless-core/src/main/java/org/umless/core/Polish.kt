@@ -14,9 +14,24 @@ object Polish {
         val cfg = LlmConfig.fromConfig()
         if (!cfg.enabled || cfg.baseUrl.isBlank()) return null
         val inten = if (scene == "search") "faithful" else intensity
-        val out = LlmClient(cfg).polish(raw, UmlessConfig.glossary, scene, inten)
+        val out = LlmClient(cfg).polish(
+            raw,
+            UmlessConfig.glossary,
+            scene,
+            inten,
+            chineseScript = UmlessConfig.chineseScript,
+            arabicNumerals = UmlessConfig.arabicNumerals,
+        )
         return out.ifEmpty { null }
     }
+
+    /** 关闭大模型或润色超时 / 失败回退原文时，按当前配置执行术语纠错、阿拉伯数字与简繁转换 */
+    fun formatFallback(raw: String): String = TextFix.formatOutput(
+        raw,
+        glossary = UmlessConfig.glossary,
+        chineseScript = UmlessConfig.chineseScript,
+        arabicNumerals = UmlessConfig.arabicNumerals,
+    )
 
     /** 润色用的模型名（写入 utterances.llm_model）；LLM 关闭时为 null */
     val model: String?

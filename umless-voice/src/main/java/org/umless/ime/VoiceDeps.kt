@@ -77,6 +77,9 @@ interface VoiceEnv {
     fun intensityOf(scene: String): String
     fun isExcluded(packageName: String?): Boolean
 
+    /** 未经大模型润色（关闭、超时、报错或返回空串）时对识别原文执行本地输出格式化 */
+    fun formatOutput(raw: String): String = raw
+
     /** 当前识别引擎可用（本地模型已下载，或已配置云端接口） */
     fun modelReady(): Boolean
 

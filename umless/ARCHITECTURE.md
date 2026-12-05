@@ -16,7 +16,7 @@ Umless 在 fcitx5-android 之上增加语音输入与表达教练。上游代码
 
 | 模块 | 包 | 内容 |
 |---|---|---|
-| `:umless-core` | `org.umless.core` 等 | 配置、界面文字、日志、本地数据库（与桌面端同一 schema）、规则指标（含 difflib 移植）、识别结果后处理（`TextFix`：SenseVoice 全大写英文的大小写修正）、大模型客户端与提示词、表达教练（诊断 / 习惯卡 / 概览 / 报告 / 趋势 / 历史）、练习出题与评测、耗时任务、**与平台无关的后端接口注册**、应用更新的逻辑（`org.umless.update`：清单解析、版本比较、下载续传与校验、缓存）。纯逻辑，JVM 单元测试跑共享规范样例 |
+| `:umless-core` | `org.umless.core` 等 | 配置、界面文字、日志、本地数据库（与桌面端同一 schema）、规则指标（含 difflib 移植与繁转简字符归一）、识别与输出后处理（`TextFix`：SenseVoice 全大写英文修正、增强术语表同音/近音/混读纠错、阿拉伯数字转换与简繁确定性转换）、大模型客户端与提示词、表达教练（诊断 / 习惯卡 / 概览 / 报告 / 趋势 / 历史）、练习出题与评测、耗时任务、**与平台无关的后端接口注册**、应用更新的逻辑（`org.umless.update`：清单解析、版本比较、下载续传与校验、缓存）。纯逻辑，JVM 单元测试跑共享规范样例 |
 | `:umless-voice` | `org.umless.voice`、`org.umless.ime` | `:voice` 进程的识别服务（AIDL `IVoiceEngine`）、`VoiceClient`、`AudioRecorder`、`ModelManager`（下载 / 校验 / 解压）、语音输入流程 `VoiceController`（按住 → 录音 → 识别 → 润色 → 写入 → 落库、撤销 / 原话、失败兜底、密码框 / 无痕 / 黑名单）、`VoiceHost` 接口 |
 | `:umless` | `org.umless.ui`、`org.umless.update` | 主 App：`UmlessActivity`（WebView + `WebViewAssetLoader` + 注入 `android-shim.js`）、JS 桥、平台相关接口（输入法状态、麦克风权限、导出日志、模型下载、麦克风测试、练习录音）；更新的 Android 部分（`AndroidUpdatePlatform`：版本 / 签名 / PackageInstaller，`UpdateInstallReceiver`：安装结果） |
 | `:app` 内 `org.umless.glue` | — | `UmlessVoiceComponent`（实现 `VoiceHost`，挂在输入法视图的依赖域里）、空格键触摸钩子、语音面板窗口、Umless 主题预设 |

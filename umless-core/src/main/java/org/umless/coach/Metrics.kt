@@ -7,6 +7,7 @@ import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import org.umless.core.Py
+import org.umless.core.TextFix
 import kotlin.math.exp
 
 /**
@@ -17,7 +18,7 @@ import kotlin.math.exp
  * 没有润色稿时退化为只统计纯语气词。所有"字"都按 Unicode 码点计。
  */
 object Metrics {
-    const val METRICS_VERSION = 1
+    const val METRICS_VERSION = 2
     const val MIN_SCOREABLE_CHARS = 15 // 太短的句子只统计口癖，不参与评分
 
     // 内置口癖词表：语气词 + 常见口头禅（口头禅在正常语义下也会出现，因此依赖"是否被删"判断）
@@ -55,7 +56,7 @@ object Metrics {
 
     class Normalized(val chars: IntArray, val index: IntArray)
 
-    /** 去掉标点空白并逐码点小写，返回规范化文本及其每个字在原文中的码点下标 */
+    /** 去掉标点空白、逐码点小写并将繁体单字一对一归一为简体，返回规范化文本及其每个字在原文中的码点下标 */
     fun normalize(text: String): Normalized {
         val cps = Py.codePoints(text)
         val chars = IntArray(cps.size)
@@ -64,7 +65,7 @@ object Metrics {
         for (i in cps.indices) {
             val cp = cps[i]
             if (isContent(cp)) {
-                chars[n] = Character.toLowerCase(cp)
+                chars[n] = TextFix.toSimplifiedChar(Character.toLowerCase(cp))
                 index[n] = i
                 n++
             }

@@ -272,7 +272,7 @@ class VoiceController(
         }
         if (id != session) return
 
-        val output = polished ?: raw
+        val output = polished ?: env.formatOutput(raw)
         val ok = host.commit(output)
         val result = Result(raw, polished, output, error)
         lastResult = result
@@ -306,7 +306,7 @@ class VoiceController(
             message("voice.failed", isError = true)
             return
         }
-        val actions = if (polished != null && polished != raw) setOf(CommitAction.UseRaw, CommitAction.Undo)
+        val actions = if (output != raw) setOf(CommitAction.UseRaw, CommitAction.Undo)
         else setOf(CommitAction.Undo)
         setState(State.Committed(result, actions))
         host.showStatus(VoiceStatus.Message(env.t(notice ?: "voice.inserted"), isError = notice != null))

@@ -68,6 +68,9 @@ class ConfigTest {
         assertEquals("email", UmlessConfig.sceneOf("com.google.android.gm"))
         assertEquals("default", UmlessConfig.sceneOf("com.android.chrome"))
         assertEquals("default", UmlessConfig.sceneOf(null))
+        assertEquals("moderate", UmlessConfig.str("polish.intensity"))
+        assertEquals("auto", UmlessConfig.chineseScript)
+        assertFalse(UmlessConfig.arabicNumerals)
         assertEquals("moderate", UmlessConfig.intensityOf("chat"))
         assertEquals("restructure", UmlessConfig.intensityOf("document"))
         assertEquals("restructure", UmlessConfig.intensityOf("email"))
@@ -117,6 +120,9 @@ class ConfigTest {
         // scenes.enabled = false
         UmlessConfig.savePatch(patch { put("scenes", buildJsonObject { put("enabled", false) }) })
         assertEquals("default", UmlessConfig.sceneOf("com.example.notes"))
+        assertEquals("moderate", UmlessConfig.str("polish.intensity"))
+        assertEquals("auto", UmlessConfig.chineseScript)
+        assertFalse(UmlessConfig.arabicNumerals)
         assertEquals("moderate", UmlessConfig.intensityOf("chat"))
         assertEquals("faithful", UmlessConfig.intensityOf("search"))
     }
@@ -127,6 +133,10 @@ class ConfigTest {
         assertRejected("cfg.bad_format", patch { put("voice", JsonArray(emptyList())) })
         assertRejected("cfg.bad_language", patch { put("app", buildJsonObject { put("language", "fr") }) })
         assertRejected("cfg.bad_intensity", patch { put("polish", buildJsonObject { put("intensity", "max") }) })
+        assertRejected("cfg.bad_chinese_script", patch { put("polish", buildJsonObject { put("chinese_script", "zh-tw") }) })
+        assertRejected("cfg.bad_format", patch { put("polish", buildJsonObject { put("arabic_numerals", "true") }) })
+        assertRejected("cfg.bad_format", patch { put("polish", buildJsonObject { put("arabic_numerals", 1) }) })
+        assertRejected("cfg.bad_format", patch { put("polish", "traditional") })
         assertRejected("cfg.bad_scene_intensity", patch {
             put("scenes", buildJsonObject { put("intensity", buildJsonObject { put("game", "faithful") }) })
         })
@@ -173,6 +183,15 @@ class ConfigTest {
         Umless.init(platform)
         assertEquals("auto", UmlessConfig.str("app.language"))
         assertNull(UmlessConfig.path("nope.nope"))
+
+        // 手改写了非法 polish 字段时退回默认值，不阻断启动
+        File(platform.home, "config.json").writeText(
+            """{"polish": {"intensity": "bogus", "chinese_script": "martian", "arabic_numerals": "yes"}}"""
+        )
+        Umless.init(platform)
+        assertEquals("moderate", UmlessConfig.str("polish.intensity"))
+        assertEquals("auto", UmlessConfig.chineseScript)
+        assertFalse(UmlessConfig.arabicNumerals)
     }
 
     @Test
