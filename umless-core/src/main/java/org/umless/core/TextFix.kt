@@ -297,7 +297,12 @@ object TextFix {
 
     private val CJK_STOP_CHARS: Set<Int> = (
         "的了着过吗呢吧啊呀哦嗯呃不没很太更最都也还就才只刚正再又在是有" +
-            "我你他她它这那哪谁和与或把被用看写跑调装做学从到去来对给让比跟及等想能会要个"
+            "我你他她它这那哪谁和与或把被用看写跑调装做学从到去来对给让比跟及等想能会要个为"
+        ).let { s -> Py.codePoints(s).toHashSet() }
+
+    private val SINGLE_CJK_TRANSLIT_BLOCK: Set<Int> = (
+        "买卖拍排改开按向将由随带拿发加配建删查设转换分合存读导拉推切起停" +
+            "大小新旧好真假全半多少高低快慢长短行页条段块层种类次版"
         ).let { s -> Py.codePoints(s).toHashSet() }
 
     private val COMMON_CJK_WORDS: Set<String> = hashSetOf(
@@ -345,7 +350,9 @@ object TextFix {
                     val left = item.substring(0, idx).trim { it.isWs() }
                     val right = item.substring(idx + sep.length).trim { it.isWs() }
                     if (left.isNotEmpty() && right.isNotEmpty()) {
-                        for (pair in listOf(GlossaryEntry(left, right, true), GlossaryEntry(right, right, false))) {
+                        val rightCps = Py.codePoints(right)
+                        val rightExp = rightCps.size == 1 && isCjk(rightCps[0])
+                        for (pair in listOf(GlossaryEntry(left, right, true), GlossaryEntry(right, right, rightExp))) {
                             if (seen.add(pair)) entries.add(pair)
                         }
                         explicit = true
@@ -544,31 +551,43 @@ object TextFix {
             skels.add(enPhonetic(low.replace("y", "ai")))
             skels.add(enPhonetic(low.replace("y", "i")))
         }
-        if (low == "v") skels.add("wei")
+        if ('v' in low) {
+            skels.add(enPhonetic(low.replace("v", "we")))
+            skels.add(enPhonetic(low.replace("v", "wei")))
+        }
         return skels
     }
 
     private fun cjkMatchesEnPrefix(cjkCps: IntArray, enPart: String): Boolean {
         if (cjkCps.isEmpty() || cjkCps.size > 4) return false
+        if (cjkCps.size == 1 && toSimplifiedChar(cjkCps[0]) in SINGLE_CJK_TRANSLIT_BLOCK) return false
         for (cp in cjkCps) {
             if (toSimplifiedChar(cp) in CJK_STOP_CHARS) return false
         }
-        val pysList = ArrayList<String>(cjkCps.size)
-        for (cp in cjkCps) {
-            val ps = charPys(cp)
-            if (ps.isEmpty()) return false
-            pysList.add(ps[0])
-        }
-        val zhSkel = pinyinSkeletonForEn(pysList)
+        val pysOpts = Array(cjkCps.size) { idx -> charPys(cjkCps[idx]).take(4) }
+        if (pysOpts.any { it.isEmpty() }) return false
         val enSkels = enPartSkeleton(enPart)
-        if (zhSkel.isEmpty()) return false
         val e0 = enInit(enPart[0])
-        val z0 = enInit(zhSkel[0])
-        val initOk = (e0 == z0) ||
-            (enPart[0].asciiLower() == 'g' && (z0 == "g" || z0 == "j")) ||
-            (enPart[0].asciiLower() == 'v' && z0 == "v")
-        if (!initOk) return false
-        return enSkels.any { it.isNotEmpty() && lev(zhSkel, it) <= 1 }
+
+        val chosen = ArrayList<String>(cjkCps.size)
+        fun dfs(depth: Int): Boolean {
+            if (depth == pysOpts.size) {
+                val zhSkel = pinyinSkeletonForEn(chosen)
+                if (zhSkel.isEmpty()) return false
+                val z0 = enInit(zhSkel[0])
+                val initOk = (e0 == z0) ||
+                    (enPart[0].asciiLower() == 'g' && (z0 == "g" || z0 == "j")) ||
+                    (enPart[0].asciiLower() == 'v' && z0 == "v")
+                return initOk && enSkels.any { it.isNotEmpty() && lev(zhSkel, it) <= 1 }
+            }
+            for (py in pysOpts[depth]) {
+                chosen.add(py)
+                if (dfs(depth + 1)) return true
+                chosen.removeAt(chosen.size - 1)
+            }
+            return false
+        }
+        return dfs(0)
     }
 
     /** 第 1 层：精确匹配、大小写不敏感匹配、分隔符/驼峰拆分连写匹配、中文简繁等价匹配 */
@@ -907,8 +926,7 @@ object TextFix {
             cur = r.first
             spans = r.second
         }
-        for ((src, target, explicit) in entries) {
-            if (explicit) continue
+        for ((src, target, _) in entries) {
             var r = matchFuzzyEnglish(cur, src, target, spans)
             cur = r.first; spans = r.second
             r = matchMixedTranslit(cur, src, target, spans)
@@ -950,7 +968,8 @@ object TextFix {
         "一成不变", "一知半解", "一见钟情", "一帆风顺", "一鸣惊人", "一气呵成", "一拍即合", "一目了然", "一视同仁",
         "一席之地", "一臂之力", "一技之长", "一败涂地", "一无所有", "一筹莫展", "一塌糊涂", "一日三餐", "一举多得",
         "一概而论", "一针见血", "一锤定音", "一鼓作气", "一尘不染", "一网打尽", "一脉相承", "一如既往", "一厢情愿",
-        "一落千丈", "一步到位", "一步一步", "有一说一",
+        "一落千丈", "一步到位", "一步一步", "一点一点", "有一说一",
+        "一本正经", "一笔勾销", "一笔带过", "一盘散沙", "一年一度", "一元复始", "冰山一角", "胡说八道", "三天两头", "六道轮回",
         "独一无二", "数一数二", "略知一二", "百里挑一", "万无一失", "万众一心", "九牛一毛", "九死一生", "十有八九",
         "八九不离十", "十拿九稳", "十全十美", "十面埋伏", "十万火急", "三七二十一", "三下五除二", "三心二意",
         "三言两语", "三番五次", "三令五申", "三长两短", "三头六臂", "三五成群", "乱七八糟", "七上八下", "七嘴八舌",
@@ -958,18 +977,20 @@ object TextFix {
         "五花八门", "五颜六色", "五湖四海", "五光十色", "五体投地", "六神无主", "八仙过海", "九九八十一", "九霄云外",
         "百发百中", "百依百顺", "千方百计", "千军万马", "千变万化", "千差万别", "千辛万苦", "成千上万", "万紫千红",
         "千家万户", "千言万语", "千真万确", "千丝万缕",
-        "第一时间", "第一人称", "第二人称", "第三人称", "第一印象", "第一要务", "第三世界",
+        "第一时间", "第一人称", "第二人称", "第三人称", "第一印象", "第一要务", "第三世界", "第一桶金",
         // 三字与二字固定词
         "一会儿", "一下子", "一点儿", "一点点", "一辈子", "一瞬间", "一块儿", "一部分", "一系列", "一时间", "一团糟",
-        "一个人", "一家人", "进一步", "下一步", "上一步", "退一步", "让一步", "第一线", "第一手", "第三方", "第三者",
+        "一个人", "一家人", "进一步", "下一步", "上一步", "退一步", "让一步", "下一个", "上一个", "前一个", "后一个",
+        "一条龙", "一条心", "一根筋", "一杯羹", "一碗水", "老一套",
+        "第一线", "第一手", "第三方", "第三者",
         "有一天", "有一点", "有一些", "有一阵", "二维码", "二进制", "三角形", "三明治", "零花钱", "零容忍", "零基础",
         "零距离",
         "一定", "一般", "一起", "一下", "一直", "一旦", "一共", "一律", "一致", "一再", "一带", "一面", "一边",
         "一些", "一切", "一样", "一同", "一齐", "一向", "一贯", "一流", "一味", "一概", "一并", "一举", "一经",
-        "一连", "一旁", "一早", "一晚", "一生", "一时", "万一", "统一", "唯一", "单一", "专一", "之一", "不一",
+        "一连", "一旁", "一早", "一晚", "一生", "一时", "统一", "唯一", "单一", "专一", "不一",
         "如一", "合一", "逐一", "划一", "每一", "同一", "某一", "哪一", "另一", "这一", "那一",
-        "二手", "二流", "三维", "三观", "三甲", "四季", "五官", "十字", "十足", "十全", "千万", "万分", "万能",
-        "万物", "万事", "万岁", "万幸", "百货", "百姓", "百科", "百度",
+        "二手", "二流", "三维", "三观", "三甲", "四季", "五官", "万能",
+        "万物", "万事", "万幸", "百货", "百姓", "百科",
         "零散", "零食", "零件", "零售", "零钱", "零碎", "零星",
     )
 
@@ -981,12 +1002,24 @@ object TextFix {
         Regex("初[一二三四五六七八九十]"),
         Regex("(?:正月|腊月)"),
         Regex("([\\u4e00-\\u9fff])一\\1"),
+        Regex("([\\u4e00-\\u9fff])复一\\1"),
+        Regex("(?<![零〇一二两三四五六七八九十百千万亿])一((?![\\u3007零一二两三四五六七八九十百千万亿])[\\p{L}\\p{N}_])\\1"),
+        Regex("十几二十"),
         Regex("(?<![零〇一二三四五六七八九点第])一一(?![零〇一二三四五六七八九])"),
         Regex("零零(?:散散|碎碎|星星|落落)"),
         Regex("([零一二两三四五六七八九十百千万])\\1([零一二两三四五六七八九十百千万])\\2"),
         Regex("(?<![零〇一二三四五六七八九点第])(?:一两|两三|二三|三四|三五|四五|五六|六七|七八|八九)[十百千万亿]?(?![零〇一二三四五六七八九])"),
         Regex("(?<![零〇一二三四五六七八九点第])十分(?![钟秒])"),
         Regex("八成(?=是|会|要|能|没|不)"),
+        Regex("(?:[零〇一二两三四五六七八九十千万亿][零〇一二两三四五六七八九十百千万亿]*|[二两三四五六七八九]百|百[万亿][零〇一二两三四五六七八九十百千万亿]*)分之[零〇一二两三四五六七八九十百千万亿]+(?:点[零〇一二三四五六七八九]+)?"),
+        Regex("(?<!分)之一"),
+        Regex("(?<![零〇一二两三四五六七八九十百])千万"),
+        Regex("(?<![零〇一二两三四五六七八九十百千])万一"),
+        Regex("(?<![零〇一二两三四五六七八九十百千])(?:万分(?!之)|万岁)"),
+        Regex("(?<![零〇一二两三四五六七八九十千])百度"),
+        Regex("(?<![零〇一二两三四五六七八九百千])(?:十字|十足|十全)"),
+        Regex("(?<![零〇一二两三四五六七八九十百千])一度(?!电)"),
+        Regex("(?<![零〇一二两三四五六七八九十百千])三角(?!钱|硬币)"),
     )
 
     private val MULTI_UNITS = listOf(
@@ -1007,37 +1040,38 @@ object TextFix {
     private val UNITS_FOR_ZERO: Set<Int> = Py.codePoints("度分元秒次个条点").toHashSet()
     private val TIME_PREFIX = Regex("(?:早上|早晨|上午|中午|下午|晚上|傍晚|凌晨|半夜|夜里)$")
     private val COLLOQ_SHORTHAND_UNITS: Set<Int> = Py.codePoints("块元米斤丈尺").toHashSet()
+    private val SHORTHAND_TAILS: Set<Int> = Py.codePoints("的了呢吧啊呀左右高上下多").toHashSet()
     private val ONE_TO_NINE: Set<Int> = Py.codePoints("一二三四五六七八九").toHashSet()
     private val STRIP_LIST_PUNCT: Set<Int> = Py.codePoints(" \t\n\r,，、。！？!?；;：:").toHashSet()
     private val LIST_SEP: Set<Int> = Py.codePoints(" \t,，、/").toHashSet()
     private val CLOCK_TAILS: Set<Int> = Py.codePoints("钟半刻整").toHashSet()
+    private val DOT_CLOCK_STOP: Set<Int> = Py.codePoints("点钟半刻整").toHashSet()
 
-    private val DUAL_SCRIPT_EXEMPT: Set<Int> = Py.codePoints("台里后系余范谷舍卷云松板表面只").toHashSet()
+    private val TRAD_SHARED_CHARS: Set<Int> = Py.codePoints("台里后系余范谷舍卷云松板表面只杰恒占账").toHashSet()
+    private val TW_TAI_TERMS: Set<String> = hashSetOf("台北", "台中", "台南", "台大", "台塑", "台泥", "台新", "台啤", "台西")
 
     private fun parseSection(sec: IntArray): Long? {
-        if (sec.isEmpty()) return null
-        if (sec.size == 3 && sec[0] in DIGITS && (sec[1] == '百'.code || sec[1] == '千'.code) &&
-            sec[2] in DIGITS && sec[2] != '零'.code && sec[2] != '〇'.code
-        ) {
-            if (Py.fromCodePoints(sec) == "二百五") return null
-            val u = SMALL_UNITS.getValue(sec[1])
-            return DIGITS.getValue(sec[0]) * u + DIGITS.getValue(sec[2]) * (u / 10L)
-        }
+        if (sec.isEmpty() || Py.fromCodePoints(sec) == "二百五") return null
 
         var total = 0L
         var curDigit: Long? = null
         var hasUnit = false
+        var lastUnit: Long? = null
+        var zeroAfterUnit = false
         for (cp in sec) {
             val d = DIGITS[cp]
             if (d != null) {
                 if (d == 0L) {
+                    if (curDigit != null && curDigit != 0L) return null
                     curDigit = 0L
+                    if (hasUnit) zeroAfterUnit = true
                     continue
                 }
                 if (curDigit != null && curDigit != 0L) return null
                 curDigit = d
             } else {
                 val u = SMALL_UNITS[cp] ?: return null
+                if (lastUnit != null && u >= lastUnit) return null
                 hasUnit = true
                 if (curDigit == null) {
                     if (u == 10L && total == 0L) total += 10L else return null
@@ -1045,11 +1079,20 @@ object TextFix {
                     return null
                 } else {
                     total += curDigit * u
-                    curDigit = null
                 }
+                curDigit = null
+                lastUnit = u
+                zeroAfterUnit = false
             }
         }
-        if (curDigit != null) total += curDigit
+        if (curDigit == 0L) return if (sec.size == 1) 0L else null
+        if (curDigit != null) {
+            if (hasUnit && !zeroAfterUnit && (lastUnit == 100L || lastUnit == 1000L)) {
+                total += curDigit * (lastUnit / 10L)
+            } else {
+                total += curDigit
+            }
+        }
         return if (hasUnit || sec.size == 1) total else null
     }
 
@@ -1060,12 +1103,6 @@ object TextFix {
             return if (s[0] == '十'.code) 10L else null
         }
         if (s[0] !in DIGITS && s[0] != '十'.code) return null
-        if (s.size == 3 && s[0] in DIGITS && s[1] in LARGE_UNITS &&
-            s[2] in DIGITS && s[2] != '零'.code && s[2] != '〇'.code
-        ) {
-            val lu = LARGE_UNITS.getValue(s[1])
-            return DIGITS.getValue(s[0]) * lu + DIGITS.getValue(s[2]) * (lu / 10L)
-        }
 
         val simp = IntArray(s.size) { idx ->
             when (val cp = s[idx]) {
@@ -1076,29 +1113,46 @@ object TextFix {
         }
         var total = 0L
         var rem = simp
+        var sawYi = false
 
         val yiIdx = rem.indexOf('亿'.code)
         if (yiIdx >= 0) {
             val head = rem.copyOfRange(0, yiIdx)
             rem = rem.copyOfRange(yiIdx + 1, rem.size)
-            if (rem.indexOf('亿'.code) >= 0) return null
+            if (head.isEmpty() || rem.indexOf('亿'.code) >= 0) return null
             val hv = parsePlaceValue(head) ?: return null
             total += hv * 100_000_000L
+            sawYi = true
+            if (rem.size == 1) {
+                val d = DIGITS[rem[0]]
+                if (d != null && d != 0L) return total + d * 10_000_000L
+            }
         }
 
         val wanIdx = rem.indexOf('万'.code)
         if (wanIdx >= 0) {
-            val head = rem.copyOfRange(0, wanIdx)
+            var head = rem.copyOfRange(0, wanIdx)
             rem = rem.copyOfRange(wanIdx + 1, rem.size)
-            if (rem.indexOf('万'.code) >= 0) return null
+            if (head.isEmpty() || rem.indexOf('万'.code) >= 0) return null
+            if (sawYi && (head[0] == '零'.code || head[0] == '〇'.code)) {
+                var st = 0
+                while (st < head.size && (head[st] == '零'.code || head[st] == '〇'.code)) st++
+                if (st == head.size) return null
+                head = head.copyOfRange(st, head.size)
+            }
             val hv = parseSection(head) ?: return null
             total += hv * 10_000L
+            if (rem.size == 1) {
+                val d = DIGITS[rem[0]]
+                if (d != null && d != 0L) return total + d * 1_000L
+            }
         }
 
         if (rem.isNotEmpty()) {
             if (rem.size == 1 && (rem[0] == '零'.code || rem[0] == '〇'.code)) return null
             var start = 0
             while (start < rem.size && (rem[start] == '零'.code || rem[start] == '〇'.code)) start++
+            if (start == rem.size) return null
             if (start > 0) rem = rem.copyOfRange(start, rem.size)
             val rv = parseSection(rem) ?: return null
             total += rv
@@ -1123,6 +1177,14 @@ object TextFix {
         val u = simpCps[pos]
         if (u == '节'.code && startsWithAny(simpCps, pos, listOf("节目", "节日", "节奏", "节点", "节省", "节制", "节能"))) return false
         if (u == '月'.code && startsWithAny(simpCps, pos, listOf("月亮", "月光", "月球", "月饼", "月色", "月牙"))) return false
+        if (u == '升'.code && startsWithAny(simpCps, pos, listOf("升级", "升到", "升至", "升高", "升起", "升温", "升值", "升职", "升学", "升空", "升华"))) return false
+        if (u == '行'.code && startsWithAny(simpCps, pos, listOf("行业", "行为", "行动", "行政", "行李", "行情", "行驶"))) return false
+        if (u == '度'.code && startsWithAny(simpCps, pos, listOf("度过", "度假", "度量"))) return false
+        if (u == '天'.code && startsWithAny(simpCps, pos, listOf("天下", "天空", "天气", "天才", "天然", "天堂"))) return false
+        if (u == '道'.code && startsWithAny(simpCps, pos, listOf("道理", "道路", "道歉", "道德"))) return false
+        if (u == '步'.code && startsWithAny(simpCps, pos, listOf("步骤", "步行", "步调", "步伐"))) return false
+        if (u == '人'.code && startsWithAny(simpCps, pos, listOf("人生", "人类", "人民", "人间", "人物", "人才", "人工"))) return false
+        if (u == '条'.code && startsWithAny(simpCps, pos, listOf("条件"))) return false
         if (u == '日'.code && (pos < 2 || simpCps[pos - 2] != '月'.code) && !startsWithAny(simpCps, pos, listOf("日游"))) return false
         if (singleCp == '零'.code || singleCp == '〇'.code) return u in UNITS_FOR_ZERO
         if (singleCp == '一'.code) {
@@ -1132,7 +1194,7 @@ object TextFix {
                 val before = Py.fromCodePoints(simpCps, bStart, bEnd)
                 return TIME_PREFIX.containsMatchIn(before) || startsWithAny(simpCps, pos, listOf("点钟", "点半", "点一刻"))
             }
-            if (u == '号'.code) return true
+            if (u == '号'.code || u == '日'.code) return true
             if (u == '天'.code && pos >= 2 && (simpCps[pos - 2] == '前'.code || simpCps[pos - 2] == '头'.code || simpCps[pos - 2] == '后'.code)) {
                 return false
             }
@@ -1141,7 +1203,7 @@ object TextFix {
         return u in UNITS_2_TO_9
     }
 
-    private fun standaloneOrList(simpCps: IntArray, s: Int, e: Int): Boolean {
+    private fun standaloneOrList(simpCps: IntArray, prot: BooleanArray, s: Int, e: Int): Boolean {
         var ls = 0
         var le = simpCps.size
         while (ls < le && simpCps[ls] in STRIP_LIST_PUNCT) ls++
@@ -1150,13 +1212,25 @@ object TextFix {
 
         var j = s - 1
         if (j >= 0 && simpCps[j] in LIST_SEP) {
-            while (j >= 0 && simpCps[j] in LIST_SEP) j--
-            if (j >= 0 && (simpCps[j] in SEQ_DIGITS || Character.isDigit(simpCps[j]))) return true
+            var hasComma = false
+            while (j >= 0 && simpCps[j] in LIST_SEP) {
+                hasComma = hasComma || (simpCps[j] == ','.code || simpCps[j] == '，'.code)
+                j--
+            }
+            if (j >= 0 && !prot[j] && (simpCps[j] in SEQ_DIGITS || Character.isDigit(simpCps[j]))) {
+                if (!hasComma || e == simpCps.size || !isCjk(simpCps[e])) return true
+            }
         }
         j = e
         if (j < simpCps.size && simpCps[j] in LIST_SEP) {
-            while (j < simpCps.size && simpCps[j] in LIST_SEP) j++
-            if (j < simpCps.size && (simpCps[j] in SEQ_DIGITS || Character.isDigit(simpCps[j]))) return true
+            var hasComma = false
+            while (j < simpCps.size && simpCps[j] in LIST_SEP) {
+                hasComma = hasComma || (simpCps[j] == ','.code || simpCps[j] == '，'.code)
+                j++
+            }
+            if (j < simpCps.size && !prot[j] && (simpCps[j] in SEQ_DIGITS || Character.isDigit(simpCps[j]))) {
+                if (!hasComma || s == 0 || !isCjk(simpCps[s - 1])) return true
+            }
         }
         return false
     }
@@ -1172,12 +1246,21 @@ object TextFix {
         return false
     }
 
-    private fun convertNumRun(simpCps: IntArray, s: Int, e: Int): String? {
+    private fun convertNumRun(simpCps: IntArray, prot: BooleanArray, s: Int, e: Int): String? {
         val sub = simpCps.copyOfRange(s, e)
         if (sub.all { it in SEQ_DIGITS }) {
             val stdCnt = sub.count { it != '幺'.code }
             if ((sub.size >= 3 && stdCnt >= 2) ||
                 (sub.size == 2 && stdCnt == 2 && ('零'.code in sub || '〇'.code in sub))
+            ) {
+                return String(CharArray(sub.size) { SEQ_DIGITS.getValue(sub[it]) })
+            }
+            if (sub.size == 2 &&
+                stdCnt == 2 &&
+                s >= 2 &&
+                simpCps[s - 1] in COLLOQ_SHORTHAND_UNITS &&
+                (simpCps[s - 2] in NUM_CHARS || Character.isDigit(simpCps[s - 2])) &&
+                (e == simpCps.size || !isCjk(simpCps[e]) || simpCps[e] in SHORTHAND_TAILS)
             ) {
                 return String(CharArray(sub.size) { SEQ_DIGITS.getValue(sub[it]) })
             }
@@ -1190,17 +1273,18 @@ object TextFix {
         val prev = if (s > 0) simpCps[s - 1] else -1
         if (prev == '第'.code && ch != '两'.code && ch != '零'.code && ch != '〇'.code) return value.toString()
         if ((prev == '点'.code || prev == '點'.code) && s >= 2 && (simpCps[s - 2] in NUM_CHARS || Character.isDigit(simpCps[s - 2]))) {
+            if (e < simpCps.size && simpCps[e] == '刻'.code) return null
             return value.toString()
         }
         if (ch == '十'.code) {
-            return if (unitFollows(simpCps, e, null) || standaloneOrList(simpCps, s, e)) "10" else null
+            return if (unitFollows(simpCps, e, null) || standaloneOrList(simpCps, prot, s, e)) "10" else null
         }
-        if (unitFollows(simpCps, e, ch) || standaloneOrList(simpCps, s, e)) return value.toString()
+        if (unitFollows(simpCps, e, ch) || standaloneOrList(simpCps, prot, s, e)) return value.toString()
         if (prev in COLLOQ_SHORTHAND_UNITS &&
             ch in ONE_TO_NINE &&
             s >= 2 &&
             (simpCps[s - 2] in NUM_CHARS || Character.isDigit(simpCps[s - 2])) &&
-            (e == simpCps.size || !isCjk(simpCps[e]))
+            (e == simpCps.size || !isCjk(simpCps[e]) || simpCps[e] in SHORTHAND_TAILS)
         ) {
             return value.toString()
         }
@@ -1232,6 +1316,11 @@ object TextFix {
             for (length in minOf(FIXED_MAX_LEN, n - i) downTo 2) {
                 val set = FIXED_BY_LEN[length] ?: continue
                 if (Py.fromCodePoints(simpCps, i, i + length) in set) {
+                    if (length <= 3 && simpCps[i] == '一'.code && i > 0 && !prot[i - 1] &&
+                        (simpCps[i - 1] == '十'.code || simpCps[i - 1] == '零'.code || simpCps[i - 1] == '〇'.code)
+                    ) {
+                        continue
+                    }
                     for (k in i until i + length) prot[k] = true
                     break
                 }
@@ -1259,7 +1348,7 @@ object TextFix {
                 !prot[i] && !prot[i + 1] && !prot[i + 2]
             ) {
                 val ns = i + 3
-                if (ns < n && simpCps[ns] == '百'.code && (ns + 1 == n || simpCps[ns + 1] !in NUM_CHARS)) {
+                if (ns < n && simpCps[ns] == '百'.code && (ns + 1 == n || prot[ns + 1] || simpCps[ns + 1] !in NUM_CHARS)) {
                     out.append("100%")
                     i = ns + 1
                     continue
@@ -1285,16 +1374,47 @@ object TextFix {
                 }
             }
 
-            // 2. 小数或普通数字段
+            // 2. 多段点号序列（版本号/IPv4：零点三点一 -> 0.3.1，三点十二点一 -> 3.12.1）、小数或普通数字段
             if (simpCps[i] in NUM_OR_YAO) {
                 val ne = matchNumEnd(i)
                 if (ne > i) {
                     if (ne + 1 < n && !prot[ne] && simpCps[ne] == '点'.code) {
+                        val segs = ArrayList<IntArray>()
+                        segs.add(simpCps.copyOfRange(i, ne))
+                        var curE = ne
+                        while (curE + 1 < n && !prot[curE] && simpCps[curE] == '点'.code) {
+                            val nxtE = matchNumEnd(curE + 1)
+                            if (nxtE == curE + 1) break
+                            segs.add(simpCps.copyOfRange(curE + 1, nxtE))
+                            curE = nxtE
+                        }
+                        if (segs.size >= 3 && !(curE < n && simpCps[curE] in DOT_CLOCK_STOP)) {
+                            val parsedSegs = ArrayList<String>(segs.size)
+                            for ((idxS, seg) in segs.withIndex()) {
+                                if ('幺'.code in seg || (idxS > 0 && ('两'.code in seg || '兩'.code in seg))) break
+                                if (seg.all { it in SEQ_DIGITS }) {
+                                    parsedSegs.add(String(CharArray(seg.size) { SEQ_DIGITS.getValue(seg[it]) }))
+                                } else {
+                                    val pv = parsePlaceValue(seg) ?: break
+                                    parsedSegs.add(pv.toString())
+                                }
+                            }
+                            if (parsedSegs.size == segs.size) {
+                                out.append(parsedSegs.joinToString("."))
+                                i = curE
+                                continue
+                            }
+                        }
+
                         val iv = parsePlaceValue(simpCps.copyOfRange(i, ne))
                         if (iv != null) {
                             val fe = matchNumEnd(ne + 1, seqOnly = true)
                             val fsub = simpCps.copyOfRange(ne + 1, fe)
-                            if (fsub.isNotEmpty() && '幺'.code !in fsub && !isClockDot(simpCps, i, iv, fsub, fe)) {
+                            if (fsub.isNotEmpty() &&
+                                '幺'.code !in fsub &&
+                                !(fe < n && simpCps[fe] == '点'.code) &&
+                                !isClockDot(simpCps, i, iv, fsub, fe)
+                            ) {
                                 val fdigits = String(CharArray(fsub.size) { SEQ_DIGITS.getValue(fsub[it]) })
                                 out.append(iv).append('.').append(fdigits)
                                 i = fe
@@ -1303,7 +1423,7 @@ object TextFix {
                         }
                     }
 
-                    val conv = convertNumRun(simpCps, i, ne)
+                    val conv = convertNumRun(simpCps, prot, i, ne)
                     if (conv != null) {
                         out.append(conv)
                         i = ne
@@ -1323,6 +1443,11 @@ object TextFix {
 
     // ================================================================ 4. 统一输出格式化（formatOutput）
 
+    private fun toSimplifiedChars(text: String): String {
+        val cps = Py.codePoints(text)
+        return Py.fromCodePoints(IntArray(cps.size) { toSimplifiedChar(cps[it]) })
+    }
+
     /** 对润色结果或无 LLM 时的原始输出统一执行：术语纠错 → 阿拉伯数字转换 → 简繁转换 */
     fun formatOutput(
         text: String,
@@ -1341,6 +1466,12 @@ object TextFix {
         if (chineseScript == "simplified" || chineseScript == "traditional") {
             if (spans.isEmpty()) return convertChineseScript(cur, chineseScript)
             val tb = tables()
+            val explicitVariants = HashSet<String>()
+            for ((src, right, exp) in parseGlossary(glossary)) {
+                if (exp && Py.codePoints(right).any { isCjk(it) } && toSimplifiedChars(src) == toSimplifiedChars(right)) {
+                    explicitVariants.add(right)
+                }
+            }
             val out = StringBuilder(cur.length)
             var last = 0
             for (sp in spans.sorted()) {
@@ -1348,10 +1479,13 @@ object TextFix {
                 out.append(convertChineseScript(cur.substring(last, sp.start), chineseScript))
                 val seg = cur.substring(sp.start, sp.end)
                 val segCps = Py.codePoints(seg)
-                val preserveTraditionalTerm = chineseScript == "traditional" &&
-                    segCps.any { it in tb.t2sC } &&
-                    segCps.none { it in tb.s2tC && it !in DUAL_SCRIPT_EXEMPT }
-                if (preserveTraditionalTerm) {
+                val keepTrad = chineseScript == "traditional" && (
+                    seg in explicitVariants ||
+                        seg in TW_TAI_TERMS ||
+                        (segCps.any { it in tb.t2sC } &&
+                            segCps.none { it in tb.s2tC && it !in tb.t2sC && it !in TRAD_SHARED_CHARS })
+                    )
+                if (keepTrad) {
                     out.append(seg)
                 } else {
                     out.append(convertChineseScript(seg, chineseScript))

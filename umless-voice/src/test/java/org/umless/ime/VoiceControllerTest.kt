@@ -306,6 +306,26 @@ class VoiceControllerTest {
         assertNull(rErr.polishedText)
         assertEquals("嗯今天下午三点开会", rErr.rawText)
         assertEquals("嗯今天下午3點開會", rErr.outputText)
+
+        // 润色超时兜底同样执行本地格式化，且支持「原话」回退到原始识别文本
+        saved.clear()
+        host.commits.clear()
+        host.replaces.clear()
+        polishError = null
+        polishDelay = 30_000
+        assertTrue(controller.press())
+        run()
+        advance(1_000)
+        controller.release()
+        advance(21_000)
+        assertEquals(listOf("嗯今天下午3點開會"), host.commits)
+        assertEquals("voice.polish_timeout", (host.lastStatus as VoiceStatus.Message).text)
+        assertEquals(setOf(CommitAction.UseRaw, CommitAction.Undo), host.actions)
+        val rTimeout = saved.single().record
+        assertNull(rTimeout.polishedText)
+        assertEquals("嗯今天下午3點開會", rTimeout.outputText)
+        host.onAction!!(CommitAction.UseRaw)
+        assertEquals(listOf("嗯今天下午3點開會" to "嗯今天下午三点开会"), host.replaces)
     }
 
     // ---------------------------------------------------------------- 按住太短 / 上滑取消

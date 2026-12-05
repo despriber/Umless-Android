@@ -59,7 +59,16 @@ class Issue1FeaturesTest {
             "下午三点零五分开始，大约十分钟结束" to "下午3点05分开始，大约10分钟结束",
             "一、二、三，开始测试" to "1、2、3，开始测试",
             "早餐花了三块五，身高一米八，月薪一万二" to "早餐花了3块5，身高1米8，月薪12000",
+            "身高一米七五左右，买了三块五花肉" to "身高1米75左右，买了3块五花肉",
             "八零后和零零后都在用" to "80后和00后都在用",
+            "当前版本是零点三点一，下个版本零点四点零" to "当前版本是0.3.1，下个版本0.4.0",
+            "Python 三点十二点一和 Ubuntu 二十四点零四点一" to "Python 3.12.1和 Ubuntu 24.04.1",
+            "本机一二七点零点零点一，网关一九二点一六八点零点一" to "本机127.0.0.1，网关192.168.0.1",
+            "总预算两亿五千万，一亿零一万备用，三万五千八百已付" to "总预算250000000，100010000备用，35800已付",
+            "先付十二万五，尾款一万一，再加三千二百五，一亿零五百" to "先付125000，尾款11000，再加3250，100000500",
+            "转化率从百分之一涨到百分之一点五，最终百分之一百一定达标" to "转化率从1%涨到1.5%，最终100%一定达标",
+            "五月一日到十月一日共二十一个人，按了二十一下，水烧到一百度" to "5月1日到10月1日共21个人，按了21下，水烧到100度",
+            "下午一点一刻在二十字以内回复，耗电一度电" to "下午1点一刻在20字以内回复，耗电1度电",
             "全球用户超过三十亿人，达成百分之百覆盖" to "全球用户超过3000000000人，达成100%覆盖",
         )
         for ((src, expected) in cases) {
@@ -76,9 +85,13 @@ class Issue1FeaturesTest {
             "一模一样的设计，不要三心二意，也别搞得五花八门、乱七八糟。",
             "千方百计做到万无一失，百里挑一的方案，千万不要大意。",
             "下周三或星期五开会，大年初一放假，正月和腊月最忙。",
-            "大概两三天能好，挑三四个重点、五六十条数据，三五天后再看一看、试一试。",
+            "大概两三天能好，挑三四个重点、五六十条数据、十几二十个样本，三五天后再看一看、试一试、想一想。",
             "第一时间同步给第三方，我一个人晚一点再进一步优化一部分代码，十分感谢。",
             "他八成是忘了，零零散散记了一些，我们一一对应核查。",
+            "其中三分之一到四分之三的样本属于千分之五的异常，这也是原因之一。",
+            "股价一度暴跌，他一本正经地一个个检查下一个模块，年复一年，绝不胡说八道。",
+            "版本号从一升到二，一点一点积累，在十字路口用百度查长三角地图，万分感谢。",
+            "星期一或礼拜三再复盘。",
         )
         for (s in unchanged) {
             assertEquals(s, s, TextFix.convertChineseNumerals(s))
@@ -109,9 +122,14 @@ class Issue1FeaturesTest {
                 "今天用 Claude Code 和 GitHub 调 Kubernetes",
             ),
             Triple(
-                "用派 torch 和迪普 seek 跑模型，再用克劳德 code 改脚本",
-                listOf("PyTorch", "DeepSeek", "Claude Code"),
-                "用PyTorch 和DeepSeek 跑模型，再用Claude Code 改脚本",
+                "用派 torch 和迪普 seek 跑模型，再用克劳德 code 和维斯 code 改脚本",
+                listOf("PyTorch", "DeepSeek", "Claude Code", "VS Code"),
+                "用PyTorch 和DeepSeek 跑模型，再用Claude Code 和VS Code 改脚本",
+            ),
+            Triple(
+                "用維斯 code 和麥 SQL 寫泰普 script",
+                listOf("VS Code", "MySQL", "TypeScript"),
+                "用VS Code 和MySQL 寫TypeScript",
             ),
             Triple(
                 "磁表和尺表的纠错，还有题示词、提示尺、通意千问、密等性、路棒性、努棒性",
@@ -119,14 +137,19 @@ class Issue1FeaturesTest {
                 "词表和词表的纠错，还有提示词、提示词、通义千问、幂等性、鲁棒性、鲁棒性",
             ),
             Triple(
+                "测试雨音识别、语音十别、语音思别、烦体中文、繁体重文、繁体宗文",
+                listOf("語音識別", "繁體中文"),
+                "测试語音識別、語音識別、語音識別、繁體中文、繁體中文、繁體中文",
+            ),
+            Triple(
                 "台机店和磁表都已经加进去了",
                 listOf("台積電", "詞表"),
                 "台積電和詞表都已经加进去了",
             ),
             Triple(
-                "把克劳德和威信接口连起来",
-                listOf("克劳德 -> Claude", "威信 => 微信"),
-                "把Claude和微信接口连起来",
+                "把克劳德和威信接口连起来，再改磁表和尺表",
+                listOf("克劳德 -> Claude", "威信 => 微信", "詞表 -> 術語表"),
+                "把Claude和微信接口连起来，再改術語表和術語表",
             ),
         )
         for ((src, glossary, expected) in cases) {
@@ -137,9 +160,31 @@ class Issue1FeaturesTest {
     }
 
     @Test
+    fun traditionalGlossaryVariantsPreservedInFormatOutput() {
+        val glossary = listOf("台北", "台大", "語音識別", "啓德機場", "大衆銀行", "抽屜裏", "詞表 -> 術語表", "ChatGPT", "SenseVoice")
+        val out = TextFix.formatOutput(
+            "我们在台北和台大测试雨音十别，去启德机场和大众银行，放在抽屉里，磁表、chat gpt 和 sense voice 都正常。",
+            glossary = glossary,
+            chineseScript = "traditional",
+            arabicNumerals = true,
+        )
+        assertEquals(
+            "我們在台北和台大測試語音識別，去啓德機場和大衆銀行，放在抽屜裏，術語表、ChatGPT 和 SenseVoice 都正常。",
+            out,
+        )
+        assertEquals(out, TextFix.formatOutput(out, glossary, "traditional", true))
+
+        assertEquals(
+            "明天去台北出差，準備3個方案",
+            TextFix.formatOutput("明天去臺北出差，准备三个方案", listOf("臺北 -> 台北"), "traditional", true),
+        )
+    }
+
+    @Test
     fun glossaryAvoidsFalsePositives() {
-        val text = "We saw two pythons, get her some water, 看 code 和跑 torch 脚本，这是事实，全力以赴试试。"
-        val glossary = listOf("Python", "GitHub", "Claude Code", "PyTorch", "浙师", "时事", "权立")
+        val text = "We saw two pythons, get her some water, 看 code 和跑 torch 脚本，" +
+            "为 chat 场景设计提示词，买 SQL 教程，改一行 code，这是事实，全力以赴试试。"
+        val glossary = listOf("Python", "GitHub", "Claude Code", "PyTorch", "WeChat", "MySQL", "VS Code", "浙师", "时事", "权立")
         assertEquals(text, TextFix.applyGlossary(text, glossary))
     }
 
