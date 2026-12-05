@@ -42,15 +42,6 @@ jobs:
           path: Umless
           token: ${{ secrets.UMLESS_REPO_TOKEN || github.token }}
 
-      # 配套 PR despriber/Umless#2 尚未合入 main 时自动回落到该 PR；合入 main 后无操作
-      - name: Ensure Umless shared spec is up to date
-        if: ${{ !inputs.umless_ref && !vars.UMLESS_REF }}
-        run: |
-          if [ ! -f ../Umless/spec/output.md ]; then
-            git -C ../Umless fetch origin refs/pull/2/head
-            git -C ../Umless checkout FETCH_HEAD
-          fi
-
       - name: Setup build environment
         uses: ./Umless-Android/.github/actions/setup-umless-build
 
